@@ -56,3 +56,12 @@ def test_face_winding_check():
     # for now, don't really do a deep VTP check, just make sure it's failed
     # TODO add a vtp to compare to as the evidence
     assert check_result.check_status == CheckStatus.FAILED
+
+
+def test_duplicate_nodes_check():
+    vtp = load_vtp()
+    check_result = MeshCheckLib.surface_checks.DuplicateNodesCheck.run(vtp, (1e-3,))
+
+    # for now, don't really do a deep VTP check, just make sure it's failed
+    # TODO add a vtp to compare to as the evidence
+    assert check_result.check_status == CheckStatus.FAILED

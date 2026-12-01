@@ -11,6 +11,7 @@ import vtkmodules.vtkCommonDataModel as vtkCommonDataModel
 import vtkmodules.vtkFiltersCore as vtkFiltersCore
 import numpy as np
 from vtkmodules.util.numpy_support import vtk_to_numpy
+from vtkmodules.vtkFiltersExtraction import vtkExtractSelection
 
 from . import check
 
@@ -216,5 +217,69 @@ class FaceWindingConsistencyCheck(check.Check):
             evidence.DeepCopy(evidence_raw)
             return check.CheckResult(check.CheckStatus.FAILED, evidence)
 
+        else:
+            return check.CheckResult(check.CheckStatus.PASSED, None)
+
+
+@dataclass(frozen=True)
+class DuplicateNodesCheck(check.Check):
+    """
+    This checks for nodes within a prescribed tolerance tolerance
+
+    inputs
+        tol : float
+    """
+
+    definition = check.CheckDefinition(
+        id="Duplicate Nodes Check",
+        mesh_type=check.MeshType.SURFACE,
+        param_types=(float,),
+    )
+
+    @classmethod
+    def run(
+        cls, vtk_dataset: vtkCommonDataModel.vtkDataSet, params: tuple[Any] | None
+    ) -> check.CheckResult:
+        cls.validate_params(params)
+        if not isinstance(vtk_dataset, vtkCommonDataModel.vtkPolyData):
+            raise check.CheckException(
+                f"vtk of type {type(vtk_dataset)} is not of type vtkPolyData"
+            )
+
+        tolerance: float = params[0]  # type: ignore
+
+        locator = vtkCommonDataModel.vtkStaticPointLocator()
+        locator.SetDataSet(vtk_dataset)
+        locator.BuildLocator()
+
+        num_points = vtk_dataset.GetNumberOfPoints()
+        result = vtkCommonCore.vtkIdList()
+        duplicate_ids = vtkCommonCore.vtkIdTypeArray()
+
+        for i in range(num_points):
+            pt = vtk_dataset.GetPoint(i)
+            locator.FindPointsWithinRadius(tolerance, pt, result)
+
+            if result.GetNumberOfIds() > 1:
+                duplicate_ids.InsertNextValue(i)
+
+        # if there are duplicate nodes, return them with a failed check. Otherwise return pass.
+        if duplicate_ids.GetNumberOfTuples() > 0:
+            # Create point selection
+            selection_node = vtkCommonDataModel.vtkSelectionNode()
+            selection_node.SetFieldType(vtkCommonDataModel.vtkSelectionNode.POINT)
+            selection_node.SetContentType(vtkCommonDataModel.vtkSelectionNode.INDICES)
+            selection_node.SetSelectionList(duplicate_ids)
+
+            selection = vtkCommonDataModel.vtkSelection()
+            selection.AddNode(selection_node)
+
+            # Extract duplicate points
+            extract = vtkExtractSelection()
+            extract.SetInputData(0, vtk_dataset)
+            extract.SetInputData(1, selection)
+            extract.Update()
+
+            return check.CheckResult(check.CheckStatus.FAILED, extract.GetOutput())
         else:
             return check.CheckResult(check.CheckStatus.PASSED, None)
