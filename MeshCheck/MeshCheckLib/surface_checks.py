@@ -6,8 +6,11 @@ Surface checks
 from dataclasses import dataclass
 from typing import Any
 
+from vtkmodules import vtkCommonCore
 import vtkmodules.vtkCommonDataModel as vtkCommonDataModel
 import vtkmodules.vtkFiltersCore as vtkFiltersCore
+import numpy as np
+from vtkmodules.util.numpy_support import vtk_to_numpy
 
 from . import check
 
@@ -26,7 +29,9 @@ class OpenEdgeCheck(check.Check):
     )
 
     @classmethod
-    def run(cls, vtk_dataset, params: tuple[Any] | None) -> check.CheckResult:
+    def run(
+        cls, vtk_dataset: vtkCommonDataModel.vtkDataSet, params: tuple[Any] | None
+    ) -> check.CheckResult:
         cls.validate_params(params)
         if not isinstance(vtk_dataset, vtkCommonDataModel.vtkPolyData):
             raise check.CheckException(
@@ -61,7 +66,9 @@ class NonManifoldEdgeCheck(check.Check):
     )
 
     @classmethod
-    def run(cls, vtk_dataset, params: tuple[Any] | None) -> check.CheckResult:
+    def run(
+        cls, vtk_dataset: vtkCommonDataModel.vtkDataSet, params: tuple[Any] | None
+    ) -> check.CheckResult:
         cls.validate_params(params)
         if not isinstance(vtk_dataset, vtkCommonDataModel.vtkPolyData):
             raise check.CheckException(
@@ -96,7 +103,9 @@ class IsolatedSurfaceCheck(check.Check):
     )
 
     @classmethod
-    def run(cls, vtk_dataset, params: tuple[Any] | None) -> check.CheckResult:
+    def run(
+        cls, vtk_dataset: vtkCommonDataModel.vtkDataSet, params: tuple[Any] | None
+    ) -> check.CheckResult:
         cls.validate_params(params)
         if not isinstance(vtk_dataset, vtkCommonDataModel.vtkPolyData):
             raise check.CheckException(
@@ -119,3 +128,93 @@ class IsolatedSurfaceCheck(check.Check):
                 return check.CheckResult(
                     check.CheckStatus.FAILED, connectivity.GetOutput()
                 )
+
+
+@dataclass(frozen=True)
+class FaceWindingConsistencyCheck(check.Check):
+    """
+    This does a consistency check of the face winding (face normals). Because there is no vtkFilter that can do this
+    this is performed in pure Python at the moment, and can be slow if there are many elements.
+
+    Suggest that it is skipped for large meshees -- the face winding can be seen by color in Paraview/Slicer by
+    changing the backface color
+
+    The current implementation uses filter vtkOrientPolyData, then compares the output to the input to see what has changed,
+    if anything, using numpy + the connectivity arrays (relatively fast because this is compiled). If differences are found,
+    python loop to construct evidence -- this is manageable for small amounts of problem elements.
+
+    """
+
+    definition = check.CheckDefinition(
+        id="Face Winding Consistency Check",
+        mesh_type=check.MeshType.SURFACE,
+        param_types=None,
+    )
+
+    @classmethod
+    def run(
+        cls, vtk_dataset: vtkCommonDataModel.vtkDataSet, params: tuple[Any] | None
+    ) -> check.CheckResult:
+        cls.validate_params(params)
+        if not isinstance(vtk_dataset, vtkCommonDataModel.vtkPolyData):
+            raise check.CheckException(
+                f"vtk of type {type(vtk_dataset)} is not of type vtkPolyData"
+            )
+
+        # use a OrientPolyData filter to "fix" the winding order
+        orient = vtkFiltersCore.vtkOrientPolyData()
+        orient.SetInputData(vtk_dataset)
+        orient.ConsistencyOn()
+        orient.AutoOrientNormalsOff()
+        orient.NonManifoldTraversalOff()
+        orient.FlipNormalsOff()
+        orient.Update()
+
+        # retrieve the connectivity arrays, use Numpy to figure out if they match
+        original = vtk_to_numpy(vtk_dataset.GetPolys().GetConnectivityArray()).reshape(
+            -1, 3
+        )
+
+        corrected = vtk_to_numpy(
+            orient.GetOutput().GetPolys().GetConnectivityArray()
+        ).reshape(-1, 3)
+
+        flipped = np.any(original != corrected, axis=1)
+
+        if flipped.any():
+            # construct the evidence and return
+            vtk_dataset.BuildLinks()
+
+            neighbors = vtkCommonCore.vtkIdList()
+            lines = vtkCommonDataModel.vtkCellArray()
+
+            for cellId in np.where(flipped)[0].tolist():
+                a, b, c = original[cellId].tolist()
+
+                for start, end in ((a, b), (b, c), (c, a)):
+                    vtk_dataset.GetCellEdgeNeighbors(cellId, start, end, neighbors)
+
+                    # Ignore boundary and non-manifold edges.
+                    if neighbors.GetNumberOfIds() != 1:
+                        continue
+
+                    # Both faces flipped: original winding was consistent,
+                    # assuming the corrected mesh is consistently oriented.
+                    if flipped[neighbors.GetId(0)]:
+                        continue
+
+                    lines.InsertNextCell(2)
+                    lines.InsertCellPoint(start)
+                    lines.InsertCellPoint(end)
+
+            evidence_raw = vtkCommonDataModel.vtkPolyData()
+            evidence_raw.SetPoints(vtk_dataset.GetPoints())
+            evidence_raw.SetLines(lines)
+
+            # return a copy so that the points are not shared
+            evidence = vtkCommonDataModel.vtkPolyData()
+            evidence.DeepCopy(evidence_raw)
+            return check.CheckResult(check.CheckStatus.FAILED, evidence)
+
+        else:
+            return check.CheckResult(check.CheckStatus.PASSED, None)
