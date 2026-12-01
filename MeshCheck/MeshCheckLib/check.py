@@ -33,7 +33,7 @@ class CheckResult:
     """
 
     check_status: CheckStatus
-    evidence: vtkDataSet | None
+    evidence: Any | None
 
 
 @dataclass(frozen=True)

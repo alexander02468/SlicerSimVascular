@@ -1,7 +1,7 @@
 <?xml version="1.0"?>
 <VTKFile type="PolyData" version="0.1" byte_order="LittleEndian" header_type="UInt32">
   <PolyData>
-    <Piece NumberOfPoints="1912" NumberOfVerts="0" NumberOfLines="0" NumberOfStrips="0" NumberOfPolys="3775">
+    <Piece NumberOfPoints="1915" NumberOfVerts="0" NumberOfLines="0" NumberOfStrips="0" NumberOfPolys="3775">
       <PointData>
         <DataArray type="UInt8" Name="NearDuplicateNode" format="ascii" RangeMin="0" RangeMax="1">
           0 0 0 0 0 0
@@ -322,7 +322,8 @@
           0 0 0 0 0 0
           0 0 0 0 0 0
           0 0 0 0 0 1
-          0 0 0 0
+          0 0 0 0 0 0
+          0
         </DataArray>
       </PointData>
       <CellData>
@@ -4120,7 +4121,7 @@
         </DataArray>
       </CellData>
       <Points>
-        <DataArray type="Float64" Name="Points" NumberOfComponents="3" format="ascii" RangeMin="1.1737661049827564" RangeMax="5.171631517313378">
+        <DataArray type="Float64" Name="Points" NumberOfComponents="3" format="ascii" RangeMin="0" RangeMax="5.171631517313378">
           1.00994001268952 -0.09854497299884603 -5 1.0001016615458995 0.051559258926674886 -5
           0.9707549450308124 0.19909516582719472 -5 0.9224019936002783 0.34153836743096444 -5
           0.8558701396592447 0.4764516210658267 -5 0.7722977616747575 0.601526523557069 -5
@@ -5076,10 +5077,12 @@
           1.730607291619159 0.8359440103142789 2.785 -0.17834406189619428 -1.045644296940288 -1.5
           0.3931958798607931 -1.3704703570558265 1.5 -0.13283634146397738 -1.0865013347790096 3.25
           2.65 -0.65 0.91 2.86 -0.65 0.5
-          2.545 -0.468 0.5 2.545 -0.8320000000000001 0.5
+          2.545 -0.468 0.5 2.545 -0.8320000000000001 0.15
+          0 0 0 0.1 0 0
+          0 0.1 0
           <InformationKey name="L2_NORM_RANGE" location="vtkDataArray" length="2">
             <Value index="0">
-              1.173766105
+              0
             </Value>
             <Value index="1">
               5.1716315173

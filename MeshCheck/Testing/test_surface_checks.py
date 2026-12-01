@@ -6,7 +6,7 @@ from pathlib import Path
 
 
 def load_vtp() -> vtkmodules.vtkCommonDataModel.vtkPolyData:
-    fixture_path = Path(__file__).parent / "fixtures/vascular_checker_all_faults.vtp"
+    fixture_path = Path(__file__).parent / "fixtures/vascular_checker_all_faults_v2.vtp"
     if not fixture_path.exists():
         raise FileExistsError
 
@@ -61,6 +61,15 @@ def test_face_winding_check():
 def test_duplicate_nodes_check():
     vtp = load_vtp()
     check_result = MeshCheckLib.surface_checks.DuplicateNodesCheck.run(vtp, (1e-3,))
+
+    # for now, don't really do a deep VTP check, just make sure it's failed
+    # TODO add a vtp to compare to as the evidence
+    assert check_result.check_status == CheckStatus.FAILED
+
+
+def test_unreferenced_nodes_check():
+    vtp = load_vtp()
+    check_result = MeshCheckLib.surface_checks.UnreferencedNodeCheck.run(vtp, None)
 
     # for now, don't really do a deep VTP check, just make sure it's failed
     # TODO add a vtp to compare to as the evidence

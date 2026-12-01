@@ -265,21 +265,47 @@ class DuplicateNodesCheck(check.Check):
 
         # if there are duplicate nodes, return them with a failed check. Otherwise return pass.
         if duplicate_ids.GetNumberOfTuples() > 0:
-            # Create point selection
-            selection_node = vtkCommonDataModel.vtkSelectionNode()
-            selection_node.SetFieldType(vtkCommonDataModel.vtkSelectionNode.POINT)
-            selection_node.SetContentType(vtkCommonDataModel.vtkSelectionNode.INDICES)
-            selection_node.SetSelectionList(duplicate_ids)
-
-            selection = vtkCommonDataModel.vtkSelection()
-            selection.AddNode(selection_node)
-
-            # Extract duplicate points
-            extract = vtkExtractSelection()
-            extract.SetInputData(0, vtk_dataset)
-            extract.SetInputData(1, selection)
-            extract.Update()
-
-            return check.CheckResult(check.CheckStatus.FAILED, extract.GetOutput())
+            return check.CheckResult(check.CheckStatus.FAILED, duplicate_ids)
         else:
             return check.CheckResult(check.CheckStatus.PASSED, None)
+
+
+@dataclass(frozen=True)
+class UnreferencedNodeCheck(check.Check):
+    """
+    This checks for nodes (points) that are not referenced by any cell. It uses the BuildLinks on the vtk, then
+    loops through checking for nodes.
+
+    """
+
+    definition = check.CheckDefinition(
+        id="Unreferenced Nodes Check",
+        mesh_type=check.MeshType.SURFACE,
+        param_types=None,
+    )
+
+    @classmethod
+    def run(
+        cls, vtk_dataset: vtkCommonDataModel.vtkDataSet, params: tuple[Any] | None
+    ) -> check.CheckResult:
+        cls.validate_params(params)
+        if not isinstance(vtk_dataset, vtkCommonDataModel.vtkPolyData):
+            raise check.CheckException(
+                f"vtk of type {type(vtk_dataset)} is not of type vtkPolyData"
+            )
+
+        vtk_dataset.BuildLinks()
+        cell_ids = vtkCommonCore.vtkIdList()
+
+        unreferenced_ids = vtkCommonCore.vtkIdTypeArray()
+
+        for point_id in range(vtk_dataset.GetNumberOfPoints()):
+            vtk_dataset.GetPointCells(point_id, cell_ids)
+            if cell_ids.GetNumberOfIds() == 0:
+                unreferenced_ids.InsertNextValue(point_id)
+
+        match unreferenced_ids.GetNumberOfTuples():
+            case 0:
+                return check.CheckResult(check.CheckStatus.PASSED, None)
+            case _:
+                return check.CheckResult(check.CheckStatus.FAILED, unreferenced_ids)
