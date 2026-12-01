@@ -7,9 +7,9 @@ name = "meshchecklib"
 version = "0.1.0"
 description = "Library for mesh checking functions (outside of Slicer)"
 requires-python = ">=3.12"
-dependencies = ["vtk"]
+dependencies = ["vtk>=9.4"]
 
-[project.optional-dependencies]
+[dependency-groups]
 dev = [
     "pytest",
     "pyright",
